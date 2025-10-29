@@ -1,0 +1,498 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OSRS Yama Visualizer — Two Players (Blocked Chase)</title><style>
+:root{--cell:36px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#f8fafc;color:#0f172a}
+.toolbar{display:flex;gap:8px;align-items:center;padding:10px 12px;background:#fff;border-bottom:1px solid #e2e8f0;position:sticky;top:0;z-index:5}
+.toolbar .group{display:flex;gap:6px;align-items:center;background:#f1f5f9;border-radius:10px;padding:6px 8px}
+.toolbar button,.toolbar input,.toolbar select{border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:6px 8px}
+.status{font-size:12px;color:#475569}
+.main{display:grid;grid-template-rows:1fr auto;gap:12px;padding:12px;height:calc(100vh - 58px)}
+.top{display:grid;grid-template-columns:auto 420px;gap:12px;align-items:start}
+.grid-outer{display:grid;grid-template-columns:auto auto;gap:6px}
+#y-axis{display:grid;gap:0}
+#y-axis .m{width:22px;height:var(--cell);display:flex;align-items:center;justify-content:center;font-size:10px;color:#334155}
+.right-block{display:grid;gap:6px}
+#x-axis{display:grid;grid-template-columns:repeat(20,var(--cell));gap:0}
+#x-axis .m{height:18px;display:flex;align-items:center;justify-content:center;font-size:10px;color:#334155}
+#gridWrap{position:relative;width:calc(20*var(--cell));height:calc(15*var(--cell))}
+#grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(20,var(--cell));grid-template-rows:repeat(15,var(--cell));background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden}
+/* small text so many ticks fit */
+.cell{border:1px solid #e2e8f0;font-size:7px;color:#64748b;display:flex;align-items:center;justify-content:center;user-select:none;line-height:1.05}
+/* player highlights */
+.hl1{outline:2px solid #06b6d4;box-shadow:inset 0 0 0 1px #06b6d4}
+.hl2{outline:2px solid #ec4899;box-shadow:inset 0 0 0 1px #ec4899}
+/* waves */
+.wave{background:rgba(109,40,217,.55)}
+/* SVG overlay for meteors */
+#fxLayer{position:absolute;inset:0;pointer-events:none;z-index:1;width:100%;height:100%}
+#fxLayer rect{shape-rendering:crispEdges}
+/* P1 overlays (original) */
+#fxLayer .fall{fill:rgba(30,58,138,.35);stroke:#1e3a8a;stroke-width:2}
+#fxLayer .boom{fill:rgba(55,65,81,.35);stroke:#374151;stroke-width:2}
+/* P2 overlays (lighter blue & lighter grey) */
+#fxLayer .fall2{fill:rgba(96,165,250,.22);stroke:#93c5fd;stroke-width:2}
+#fxLayer .boom2{fill:rgba(148,163,184,.22);stroke:#cbd5e1;stroke-width:2}
+
+.tile1{background:#fef9c3}
+.tile2{background:#dcfce7}
+#yama{position:absolute;--yama-alpha:.35;background:rgba(239,68,68,var(--yama-alpha));border:2px solid #ef4444;border-radius:6px;pointer-events:none;z-index:2}
+#yama.atkActive{--yama-alpha:.525}
+.schedule{background:#fff;border:1px solid #e2e8f0;border-radius:12px;display:grid;grid-template-rows:auto 1fr;overflow:hidden;align-self:start;height:calc(15*var(--cell))}
+.schedule h3{margin:10px;font-size:14px}
+.scroll{overflow:auto;height:calc(15*var(--cell) - 44px);padding:8px}
+.table{width:100%;border-collapse:separate;border-spacing:0}
+.table th{position:sticky;top:0;background:#f1f5f9;font-size:12px;text-align:left;padding:6px 8px;border-bottom:1px solid #cbd5e1;z-index:1}
+.table td{font-size:12px;padding:4px 8px;border-bottom:1px solid #e2e8f0}
+.rowhl td{background:#ecfeff}
+.ycell .atk-badge{background:#fee2e2;border:1px solid #ef4444;color:#b91c1c;font-weight:700;border-radius:6px;padding:2px 6px;display:inline-block}
+/* Player attack blocks */
+.pcell{position:relative}
+.pbox{font-weight:700;border-left:2px solid transparent;border-right:2px solid transparent}
+.pbox-top{border-top:2px solid currentColor}
+.pbox-bottom{border-bottom:2px solid currentColor}
+.p-spear{background:#dbeafe;color:#1d4ed8}
+.p-ember{background:#fee2e2;color:#b91c1c}
+.p-fember{background:#dcfce7;color:#15803d}
+.p-swift{background:#fef3c7;color:#92400e}
+.bottom{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.col{display:grid;gap:12px}
+.editor{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px;display:grid;gap:8px}
+textarea{width:100%;min-height:130px;border:1px solid #cbd5e1;border-radius:10px;padding:8px;resize:vertical}
+.next{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px;display:grid;gap:8px}
+.meta{font-size:12px;color:#475569}
+.grid5{display:grid;grid-template-columns:repeat(5,44px);grid-auto-rows:44px;gap:6px}
+.grid5 button{border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;font-weight:700;font-size:11px;cursor:pointer}
+.grid5 button:disabled{opacity:.45;cursor:not-allowed}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px}
+.badge .swatch{width:10px;height:10px;border-radius:3px;display:inline-block}
+.sw-cyan{background:#06b6d4}
+.sw-pink{background:#ec4899}
+</style></head><body>
+<div class="toolbar">
+  <div class="group"><label for="spear">SPEAR</label><input id="spear" type="checkbox" checked><label for="showP1Tiles" style="margin-left:8px;">P1 Tiles</label><input id="showP1Tiles" type="checkbox" checked><label for="showP2Tiles" style="margin-left:8px;">P2 Tiles</label><input id="showP2Tiles" type="checkbox" checked></div>
+  <div class="group"><button id="load">Load Paths</button><button id="walk">Walk</button><button id="prevTick">◀ Tick</button><button id="nextTick">Tick ▶</button><label for="speed" style="margin-left:8px;">Walk Speed</label><input id="speed" type="range" min="1" max="10" value="2" title="ticks per second"></div>
+  <div class="group"><label for="targetSel">Yama targets</label>
+    <select id="targetSel"><option value="P1">P1</option><option value="P2">P2</option></select>
+    <label for="fbMode" style="margin-left:8px;">Fireballs</label>
+    <select id="fbMode"><option value="Vertical">Vertical</option><option value="Horizontal">Horizontal</option><option value="Random">Random</option></select>
+  </div>
+  <div class="status"><b id="tickCt">Moves: 0. No paths loaded.</b></div>
+</div>
+<div class="main">
+  <div class="top">
+    <div class="grid-outer">
+      <div id="y-axis"></div>
+      <div class="right-block">
+        <div id="gridWrap"><div id="grid"><div id="yama"></div></div></div>
+        <div style="display:flex;gap:10px;padding-left:2px">
+          <span class="badge"><span class="swatch sw-cyan"></span>P1</span>
+          <span class="badge"><span class="swatch sw-pink"></span>P2</span>
+        </div>
+        <div id="x-axis"></div>
+      </div>
+    </div>
+    <div class="schedule">
+      <h3>Tick Schedule (0–149)</h3>
+      <div class="scroll" id="schedScroll">
+        <table class="table">
+          <thead><tr><th>Tick</th><th>Player 1</th><th>Player 2</th><th>Yama</th><th>Fireball</th><th>P1</th><th>P2</th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="bottom">
+    <div class="col">
+      <div class="editor">
+        <h3>Moves & Tilemarkers — P1</h3>
+        <textarea id="pathInput1" placeholder='["tilemarkers:", "M3", "M4", "N5"]'></textarea>
+        <span class="status">Single list only. Optional first entry <code>"tilemarkers: ..."</code> then OSRS tiles (A1..T15). Highlight: <b style="color:#06b6d4">cyan</b>.</span>
+      </div>
+      <div class="editor">
+        <h3>Moves & Tilemarkers — P2</h3>
+        <textarea id="pathInput2" placeholder='["tilemarkers:", "F8", "G8"]'></textarea>
+        <span class="status">Single list only. Optional first entry <code>"tilemarkers: ..."</code> then OSRS tiles (A1..T15). Highlight: <b style="color:#ec4899">pink</b>.</span>
+      </div>
+    </div>
+    <div class="col">
+      <div class="next">
+        <h3>Next Move — P1</h3>
+        <div class="meta" id="refMeta1">Reference: —</div>
+        <div class="grid5" id="nextGrid1"></div>
+        <div><button id="back1">Back (delete last)</button></div>
+      </div>
+      <div class="next">
+        <h3>Next Move — P2</h3>
+        <div class="meta" id="refMeta2">Reference: —</div>
+        <div class="grid5" id="nextGrid2"></div>
+        <div><button id="back2">Back (delete last)</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+'use strict';
+const W=20,H=15,TOTAL=150;
+let moves1=[],moves2=[],tmark1=new Set(),tmark2=new Set(),yamaPath=[],walkId=null,step=0,lastCell1=null,lastCell2=null,lastRow=null,fireEvents1=[],fireEvents2=[],gridCounts1={},gridCounts2={},fbFirstRandMap={};
+const grid=document.getElementById('grid'),yama=document.getElementById('yama'),tbody=document.getElementById('tbody');
+const spear=document.getElementById('spear'),tickCt=document.getElementById('tickCt');
+const loadBtn=document.getElementById('load'),walkBtn=document.getElementById('walk'),prevT=document.getElementById('prevTick'),nextT=document.getElementById('nextTick');
+const nextGrid1=document.getElementById('nextGrid1'),nextGrid2=document.getElementById('nextGrid2');
+const refMeta1=document.getElementById('refMeta1'),refMeta2=document.getElementById('refMeta2');
+const backBtn1=document.getElementById('back1'),backBtn2=document.getElementById('back2');
+const pathTA1=document.getElementById('pathInput1'),pathTA2=document.getElementById('pathInput2');
+const targetSel=document.getElementById('targetSel');
+const fbMode=document.getElementById('fbMode'), speed=document.getElementById('speed');
+const showP1Tiles=document.getElementById('showP1Tiles'), showP2Tiles=document.getElementById('showP2Tiles');
+const schedScroll=document.getElementById('schedScroll');
+function osrsToGrid(s){if(!s)return null;const up=(s+"").trim().toUpperCase();let i=0;while(i<up.length && up.charCodeAt(i)>=65 && up.charCodeAt(i)<=90)i++;if(i===0||i===up.length)return null;const letters=up.slice(0,i);const nums=parseInt(up.slice(i),10);if(!Number.isFinite(nums))return null;const c=letters.charCodeAt(0)-65;const r=H-nums;return{row:r,col:c}}
+function osrsNums(s){const up=(s+"").trim().toUpperCase();let i=0;while(i<up.length && up.charCodeAt(i)>=65 && up.charCodeAt(i)<=90)i++;if(i===0||i===up.length)return null;const letters=up.slice(0,i);const nums=parseInt(up.slice(i),10);if(!Number.isFinite(nums))return null;return{c:letters.charCodeAt(0)-64,r:nums}}
+function numsToOsrs(c,r){if(c<1||c>20||r<1||r>15)return null;return String.fromCharCode(64+c)+r}
+function buildGrid(){grid.innerHTML='';grid.appendChild(yama);
+ const holder=document.getElementById('grid');
+ if(!document.getElementById('fxLayer')){
+   const fx=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   fx.setAttribute('id','fxLayer');
+   holder.appendChild(fx);
+ }
+ grid.style.gridTemplateColumns=`repeat(${W},var(--cell))`;
+ grid.style.gridTemplateRows=`repeat(${H},var(--cell))`;
+ for(let r=0;r<H;r++){
+   for(let c=0;c<W;c++){
+     const d=document.createElement('div');
+     d.className='cell';
+     d.id=`cell-${r}-${c}`;
+     grid.appendChild(d)
+   }
+ }
+ const xa=document.getElementById('x-axis'),ya=document.getElementById('y-axis');
+ xa.innerHTML=''; ya.innerHTML='';
+ for(let c=0;c<W;c++){const m=document.createElement('div');m.className='m';m.textContent=String.fromCharCode(65+c);xa.appendChild(m)}
+ for(let r=H;r>=1;r--){const m=document.createElement('div');m.className='m';m.textContent=r;ya.appendChild(m)}
+ posYama();
+}
+function posYama(p){const cs=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell'))||36;const S=5;const r=Math.max(0,Math.min((p?.row??7)-2,H-S));const c=Math.max(0,Math.min((p?.col??12)-2,W-S));yama.style.top=`${r*cs}px`;yama.style.left=`${c*cs}px`;yama.style.width=`${S*cs}px`;yama.style.height=`${S*cs}px`;}
+function buildSchedule(){
+  tbody.innerHTML='';
+  for(let t=0;t<TOTAL;t++){
+    const tr=document.createElement('tr');
+    tr.id='row-'+t;
+    ['tick','player1','player2','yama','meteor','p1','p2'].forEach((k,j)=>{
+      const td=document.createElement('td');
+      td.textContent = j? ''+'' : t;
+      if(k==='player1' || k==='player2') td.classList.add('pcell');
+      if(k==='yama') td.classList.add('ycell');
+      if(k==='meteor') td.classList.add('mcell');
+      if(k==='p1') td.classList.add('tilecell1');
+      if(k==='p2') td.classList.add('tilecell2');
+      tr.appendChild(td)
+    });
+    tbody.appendChild(tr)
+  }
+  fillScheduleMeta();
+}
+// Waves
+const BASES=[24,31,45],PER=70;function brR(c){return c+6}function brL(c){return -c+34}
+function waveRows(c,t){
+  const out=[];
+  for(const p0 of BASES){
+    for(let k=-1;k<=1;k++){
+      // First wave group only (k===0): show only the middle base (31)
+      if(k===0 && (p0===24 || p0===45)) continue;
+      const p=p0+PER*k, dt=t-p, s=2*dt;
+      out.push(brR(c)-s, brR(c-1)-s, brL(c)-s, brL(c+1)-s);
+    }
+  }
+  return out
+}
+function isDanger(r,c,t){const col=c+1,row=H-r;const rows=waveRows(col,t);for(let i=0;i<rows.length;i++){if(rows[i]===row)return true}return false}
+function paintWaves(t){for(let r=0;r<H;r++){for(let c=0;c<W;c++){const el=document.getElementById(`cell-${r}-${c}`);el.classList.toggle('wave',isDanger(r,c,t))}}}
+// Fireballs (visuals)
+const FIREBALL_PATTERNS={
+ f1:{fireballs:[{c:0,r:3},{c:0,r:0},{c:0,r:-3}],explosion:[{c:-3,r:3},{c:-2,r:3},{c:-1,r:3},{c:0,r:3},{c:1,r:3},{c:2,r:3},{c:3,r:3},{c:-2,r:2},{c:-1,r:2},{c:0,r:2},{c:1,r:2},{c:2,r:2},{c:-1,r:1},{c:0,r:1},{c:1,r:1},{c:0,r:0},{c:-1,r:-1},{c:0,r:-1},{c:1,r:-1},{c:-2,r:-2},{c:-1,r:-2},{c:0,r:-2},{c:1,r:-2},{c:2,r:-2},{c:-3,r:-3},{c:-2,r:-3},{c:-1,r:-3},{c:0,r:-3},{c:1,r:-3},{c:2,r:-3},{c:3,r:-3}]},
+ f2:{fireballs:[{c:-2,r:-2},{c:0,r:0},{c:2,r:2}],explosion:[{c:0,r:-5},{c:-1,r:-4},{c:0,r:-4},{c:-2,r:-3},{c:-1,r:-3},{c:0,r:-3},{c:-3,r:-2},{c:-2,r:-2},{c:-1,r:-2},{c:0,r:-2},{c:-4,r:-1},{c:-3,r:-1},{c:-2,r:-1},{c:-1,r:-1},{c:0,r:-1},{c:-5,r:0},{c:-4,r:0},{c:-3,r:0},{c:-2,r:0},{c:-1,r:0},{c:0,r:0},{c:1,r:0},{c:2,r:0},{c:3,r:0},{c:4,r:0},{c:5,r:0},{c:0,r:1},{c:1,r:1},{c:2,r:1},{c:3,r:1},{c:4,r:1},{c:0,r:2},{c:1,r:2},{c:2,r:2},{c:3,r:2},{c:0,r:3},{c:1,r:3},{c:2,r:3},{c:0,r:4},{c:1,r:4},{c:0,r:5}]},
+ f3:{fireballs:[{c:-3,r:0},{c:0,r:0},{c:3,r:0}],explosion:[{c:-3,r:3},{c:3,r:3},{c:-3,r:2},{c:-2,r:2},{c:2,r:2},{c:3,r:2},{c:-3,r:1},{c:-2,r:1},{c:-1,r:1},{c:1,r:1},{c:2,r:1},{c:3,r:1},{c:-3,r:0},{c:-2,r:0},{c:-1,r:0},{c:0,r:0},{c:1,r:0},{c:2,r:0},{c:3,r:0},{c:-3,r:-1},{c:-2,r:-1},{c:-1,r:-1},{c:1,r:-1},{c:2,r:-1},{c:3,r:-1},{c:-3,r:-2},{c:-2,r:-2},{c:2,r:-2},{c:3,r:-2},{c:-3,r:-3},{c:3,r:-3}]}
+};
+function mirrorPatternX(p){return {fireballs:p.fireballs.map(q=>({c:-q.c,r:q.r})), explosion:p.explosion.map(q=>({c:-q.c,r:q.r}))}};
+const FIREBALL_PATTERNS_P2 = { f1:FIREBALL_PATTERNS.f1, f2:mirrorPatternX(FIREBALL_PATTERNS.f2), f3:FIREBALL_PATTERNS.f3 };
+
+function clearFire(){const fx=document.getElementById('fxLayer'); if(fx) fx.innerHTML='';}
+function paintFire(t){
+  clearFire();
+  const fx = document.getElementById('fxLayer');
+  if (!fx) return;
+  const cs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell')) || 36;
+  const drawRect=(rr,cc)=>{const rect=document.createElementNS('http://www.w3.org/2000/svg','rect'); rect.setAttribute('x', cc*cs); rect.setAttribute('y', rr*cs); rect.setAttribute('width', cs); rect.setAttribute('height', cs); return rect};
+  // P1
+  for (const ev of fireEvents1) {
+    const { fallTick, hitTick, center, pat } = ev;
+    if (t > fallTick && t < hitTick) {
+      const g = document.createElementNS('http://www.w3.org/2000/svg','g'); g.setAttribute('class','fall');
+      for (const rp of pat.fireballs){const rr=center.row+rp.r, cc=center.col+rp.c; if(rr>=0&&rr<H&&cc>=0&&cc<W) g.appendChild(drawRect(rr,cc));}
+      fx.appendChild(g);
+    }
+    if (t === hitTick) {
+      const g = document.createElementNS('http://www.w3.org/2000/svg','g'); g.setAttribute('class','boom');
+      for (const rp of pat.explosion){const rr=center.row+rp.r, cc=center.col+rp.c; if(rr>=0&&rr<H&&cc>=0&&cc<W) g.appendChild(drawRect(rr,cc));}
+      fx.appendChild(g);
+    }
+  }
+  // P2 (lighter colors + mirrored f2)
+  for (const ev of fireEvents2) {
+    const { fallTick, hitTick, center, pat } = ev;
+    if (t > fallTick && t < hitTick) {
+      const g = document.createElementNS('http://www.w3.org/2000/svg','g'); g.setAttribute('class','fall2');
+      for (const rp of pat.fireballs){const rr=center.row+rp.r, cc=center.col+rp.c; if(rr>=0&&rr<H&&cc>=0&&cc<W) g.appendChild(drawRect(rr,cc));}
+      fx.appendChild(g);
+    }
+    if (t === hitTick) {
+      const g = document.createElementNS('http://www.w3.org/2000/svg','g'); g.setAttribute('class','boom2');
+      for (const rp of pat.explosion){const rr=center.row+rp.r, cc=center.col+rp.c; if(rr>=0&&rr<H&&cc>=0&&cc<W) g.appendChild(drawRect(rr,cc));}
+      fx.appendChild(g);
+    }
+  }
+}
+function clearHL(){ if(lastCell1){lastCell1.classList.remove('hl1'); lastCell1=null} if(lastCell2){lastCell2.classList.remove('hl2'); lastCell2=null} if(lastRow){lastRow.classList.remove('rowhl'); lastRow=null} }
+function tickToUI(){const t=step;const tg=targetSel.value;const tgtMoves = (tg==='P1'?moves1:moves2); if(!moves1.length && !moves2.length){tickCt.textContent='Moves: 0 (No paths loaded)';return} if(t>=0 && t<Math.max(moves1.length,moves2.length)){const mv=tgtMoves[t]||'—';tickCt.textContent=`Tick: ${t} / ${Math.max(moves1.length,moves2.length)} (Target ${tg}: ${mv})`} else {tickCt.textContent=`Paths Loaded: P1=${moves1.length} P2=${moves2.length}`}}
+function centerScheduleRow(t){const row=document.getElementById('row-'+t);if(!row||!schedScroll)return;const rowTop=row.offsetTop;const rowH=row.offsetHeight;const containerH=schedScroll.clientHeight;const target=rowTop-(containerH/2)+(rowH/2);schedScroll.scrollTo({top:target,behavior:'auto'})}
+function isYamaAtk(t){return t>=2 && ((t-2)%7===0)}
+function updateStep(){clearHL();paintWaves(step);paintFire(step);
+ yama.classList.toggle('atkActive', isYamaAtk(step));
+ const tg=targetSel.value; 
+ if(yamaPath && step<yamaPath.length) posYama(yamaPath[step]); else posYama({col:12,row:7});
+ if(moves1.length && step>=0 && step<moves1.length){const g1=osrsToGrid(moves1[step]); if(g1){const el1=document.getElementById(`cell-${g1.row}-${g1.col}`); if(el1){el1.classList.add('hl1'); lastCell1=el1}}}
+ if(moves2.length && step>=0 && step<moves2.length){const g2=osrsToGrid(moves2[step]); if(g2){const el2=document.getElementById(`cell-${g2.row}-${g2.col}`); if(el2){el2.classList.add('hl2'); lastCell2=el2}}}
+ tickToUI(); const tr=document.getElementById('row-'+step); if(tr){tr.classList.add('rowhl'); lastRow=tr; centerScheduleRow(step)}
+}
+// --- New: Blocked-chase rules ---
+function edgeTiles(center, dir){const arr=[];const c=center.col, r=center.row; if(dir==='L'){for(let rr=r-2; rr<=r+2; rr++){arr.push({row:rr,col:c-3})}}
+ else if(dir==='R'){for(let rr=r-2; rr<=r+2; rr++){arr.push({row:rr,col:c+3})}}
+ else if(dir==='U'){for(let cc=c-2; cc<=c+2; cc++){arr.push({row:r-3,col:cc})}}
+ else if(dir==='D'){for(let cc=c-2; cc<=c+2; cc++){arr.push({row:r+3,col:cc})}}
+ // filter to grid
+ return arr.filter(t=>t.row>=0&&t.row<H&&t.col>=0&&t.col<W);
+}
+function blockedByOther(center, other, dir){ if(!other) return false; const edge=edgeTiles(center,dir); for(const t of edge){ if(t.row===other.row && t.col===other.col) return true } return false }
+function yamaChaseWithBlocks(targetCoords, otherCoords){
+  const out=[], pos={col:12,row:7};
+  for(let t=0; t<Math.max(targetCoords.length, otherCoords.length); t++){
+    if(t<2){ out.push({...pos}); continue }
+    const pp = targetCoords[t-1];
+    const yp = out[t-1];
+    const op = otherCoords[t-1];
+    if(!pp || !yp){ out.push({...pos}); continue }
+
+    const rx = pp.col - yp.col;
+    const ry = pp.row - yp.row;
+    const ax = Math.abs(rx), ay = Math.abs(ry);
+    const cheb = Math.max(ax, ay);
+
+    let mx = 0, my = 0;
+    const corner = (ax===3 && ay===3);
+    const noMove = (cheb<=3 && !corner);
+
+    if(!noMove){
+      // IMPORTANT: match original single-player logic exactly
+      if(ax===ay){
+        // When exactly diagonal, original moved ONLY horizontally.
+        mx = Math.sign(rx);
+        my = 0;
+      } else if (Math.abs(ax-ay)===1 && ax>=3 && ay>=3){
+        // Near-diagonal (difference of 1) and both far enough -> true diagonal
+        mx = Math.sign(rx);
+        my = Math.sign(ry);
+      } else {
+        // Otherwise step along the dominant axis
+        if(ax>ay) mx = Math.sign(rx); else my = Math.sign(ry);
+      }
+    }
+
+    // Apply blocking from the non-target player along edges of Yama's 5x5
+    if(mx!==0 || my!==0){
+      if(mx!==0 && my!==0){
+        // Diagonal attempt: check both edges independently; drop blocked axis
+        const dirH = mx<0 ? 'L' : 'R';
+        const dirV = my<0 ? 'U' : 'D';
+        const blockH = blockedByOther(yp, op, dirH);
+        const blockV = blockedByOther(yp, op, dirV);
+        if(blockH && blockV){ mx=0; my=0 }
+        else if(blockH){ mx=0 }
+        else if(blockV){ my=0 }
+      } else if (mx!==0){
+        const dirH = mx<0 ? 'L' : 'R';
+        if(blockedByOther(yp, op, dirH)) mx=0;
+      } else if (my!==0){
+        const dirV = my<0 ? 'U' : 'D';
+        if(blockedByOther(yp, op, dirV)) my=0;
+      }
+    }
+
+    pos.col += mx; pos.row += my;
+    out.push({...pos});
+  }
+  return out }
+
+// ---------------------------------
+function parseSingleList(arr){if(!Array.isArray(arr))return null;let marks=new Set(),list=[];if(arr.length){const f=arr[0];if(typeof f==='string'&&f.toLowerCase().startsWith('tilemarkers:')){const rest=f.substring(12).split(',').map(s=>s.trim()).filter(Boolean);rest.forEach(s=>{const g=osrsToGrid(s);if(g)marks.add(`${g.row}-${g.col}`)});list=arr.slice(1).filter(s=>typeof s==='string').map(s=>s.trim().toUpperCase())}else{list=arr.filter(s=>typeof s==='string').map(s=>s.trim().toUpperCase())}} return{tilemarkers:marks,moves:list}}
+function computeYamaPath(){const tg=targetSel.value; if(!spear.checked){yamaPath=[]; return} const baseList=(tg==='P1'?moves1:moves2); const otherList=(tg==='P1'?moves2:moves1); const coords=baseList.map(osrsToGrid); const other=otherList.map(osrsToGrid); yamaPath=yamaChaseWithBlocks(coords, other)}
+function computeFireEvents(){
+  fireEvents1=[]; fireEvents2=[];
+  const fallToHit={"Fall 1":"Hit 1","Fall 2":"Hit 2","Fall 3":"Hit 3"};
+  // Helper: decide whether the FIRST fall in a group (at start s) is vertical or horizontal
+  function firstIsVertical(s){
+    const mode = fbMode ? fbMode.value : 'Vertical';
+    if(mode==='Vertical') return true;
+    if(mode==='Horizontal') return false;
+    // Random: persist per start tick within a session until mode changes
+    if(fbFirstRandMap[s]===undefined){ fbFirstRandMap[s] = Math.random()<0.5 }
+    return fbFirstRandMap[s];
+  }
+  function patFor(label, t){
+    if(label==='Fall 2') return 'f2';
+    let s = (label==='Fall 1') ? t : (label==='Fall 3' ? t-6 : null);
+    if(s==null) return 'f1';
+    const firstV = firstIsVertical(s);
+    if(label==='Fall 1') return firstV ? 'f1' : 'f3';
+    // Fall 3 is always the opposite of Fall 1
+    return firstV ? 'f3' : 'f1';
+  }
+  const buildFor=(moves, patterns, outArr)=>{
+    for(let t=0;t<TOTAL;t++){
+      const label=meteorLabel(t);
+      if(label.startsWith('Fall')){
+        const hit=findHitAfter(t,fallToHit[label]);
+        if(hit!==null && moves[t]){
+          const center=osrsToGrid(moves[t]);
+          if(center){
+            const patKey = patFor(label, t);
+            outArr.push({fallTick:t,hitTick:hit,center:center,pat:patterns[patKey]});
+          }
+        }
+      }
+    }
+  };
+  buildFor(moves1, FIREBALL_PATTERNS, fireEvents1);
+  buildFor(moves2, FIREBALL_PATTERNS_P2, fireEvents2);
+}
+function renderTiles(){
+  const show1 = showP1Tiles.checked;
+  const show2 = showP2Tiles.checked;
+  for(let r=0;r<H;r++){
+    for(let c=0;c<W;c++){
+      const id=`${r}-${c}`;
+      const el=document.getElementById('cell-'+id);
+      if(!el) continue;
+      const left = show1 ? (gridCounts1[id]||[]).join(', ') : '';
+      const right = show2 ? (gridCounts2[id]||[]).join(', ') : '';
+      let text='';
+      if(show1 && show2){ text = (left||right) ? `${left} : ${right}` : '' }
+      else if(show1){ text = left }
+      else if(show2){ text = right }
+      else { text = '' }
+      el.textContent = text;
+      const mark1 = show1 && tmark1.has(id);
+      const mark2 = show2 && tmark2.has(id);
+      el.classList.toggle('tile1', mark1);
+      el.classList.toggle('tile2', mark2);
+    }
+  }
+}
+function findHitAfter(start,hitName){for(let t=start+1;t<TOTAL;t++){if(meteorLabel(t)===hitName)return t}return null}
+function load(preserveStep=false){
+  clearTimeout(walkId); walkId=null;
+  const prevStep = step;
+  let a1=[],a2=[];
+  try{a1=JSON.parse(pathTA1.value.replace(/'/g,'"')); if(!Array.isArray(a1)) throw 0}catch(e){alert('P1: Invalid input: expected a single list.'); a1=[]}
+  try{a2=JSON.parse(pathTA2.value.replace(/'/g,'"')); if(!Array.isArray(a2)) throw 0}catch(e){alert('P2: Invalid input: expected a single list.'); a2=[]}
+  const p1=parseSingleList(a1)||{tilemarkers:new Set(),moves:[]};
+  const p2=parseSingleList(a2)||{tilemarkers:new Set(),moves:[]};
+  tmark1=new Set(p1.tilemarkers); tmark2=new Set(p2.tilemarkers);
+  moves1=[...p1.moves]; moves2=[...p2.moves];
+  // compute indices per-cell for each player
+  gridCounts1 = {}; gridCounts2 = {};
+  const push=(map,mv,idx)=>{const g=osrsToGrid(mv); if(g){const key=`${g.row}-${g.col}`; (map[key]||(map[key]=[])).push(idx)}}
+  moves1.forEach((mv,idx)=>push(gridCounts1,mv,idx));
+  moves2.forEach((mv,idx)=>push(gridCounts2,mv,idx));
+  renderTiles();
+  // schedule tiles
+  document.querySelectorAll('.tilecell1').forEach(td=>td.textContent='');
+  document.querySelectorAll('.tilecell2').forEach(td=>td.textContent='');
+  for(let t=0;t<TOTAL;t++){
+    const row=document.getElementById('row-'+t); if(!row) continue;
+    const td1=row.querySelector('.tilecell1'); const td2=row.querySelector('.tilecell2');
+    if(td1) td1.textContent=moves1[t]||''; if(td2) td2.textContent=moves2[t]||'';
+  }
+  computeYamaPath();
+  computeFireEvents();
+  const maxLen = Math.max(moves1.length, moves2.length);
+  if(maxLen===0){
+    step = 0;
+    tickCt.textContent='Moves: 0 (Both paths empty)';
+    clearHL();
+  } else {
+    step = preserveStep ? Math.max(0, Math.min(prevStep, maxLen-1)) : 0;
+    updateStep();
+  }
+  updateNextLabels('P1'); updateNextLabels('P2');
+}
+function stepNext(){if(!moves1.length && !moves2.length) return; clearTimeout(walkId);walkId=null; const maxLen=Math.max(moves1.length,moves2.length); if(step<maxLen-1){step++; updateStep()}}
+function stepPrev(){if(!moves1.length && !moves2.length) return; clearTimeout(walkId);walkId=null; if(step>0){step--; updateStep()}}
+function walk(){if(!moves1.length && !moves2.length) return; clearTimeout(walkId); updateStep(); const maxLen=Math.max(moves1.length,moves2.length); step=(step+1)%Math.max(1,maxLen); walkId=setTimeout(walk, 1000 / Math.max(1, Math.min(10, parseInt(speed?.value)||1)))}
+// Player Attacks (unchanged visual blocks)
+const PLAYER_ATTACKS_P1=[
+  {name:'Spear', cls:'p-spear', dur:5, ticks:[1]},
+  {name:'Ember', cls:'p-ember', dur:4, ticks:[17,21,25,38,42,46,53,66,70,74,87,91,95,108,112,116,123,136,140,144]},
+  {name:'F.Ember', cls:'p-fember', dur:3, ticks:[8,11,14,29,32,35,57,60,63,78,81,84,99,102,105,127,130,133,148]},
+  {name:'Swift', cls:'p-swift', dur:3, ticks:[50,120]}
+]; // end P1 schedule
+// Player 2 schedule: Ember/F.Ember only
+const PLAYER_ATTACKS_P2=[
+  {name:'Ember', cls:'p-ember', dur:4, ticks:[3,7,17,21,25,35,39,43,47,51,55]},
+  {name:'F.Ember', cls:'p-fember', dur:3, ticks:[11,14,29,32]}
+];
+function fillPlayerAttacks(){
+  const getCell=(t,col)=>{const row=document.getElementById('row-'+t);return row?row.children[col]:null}; // col: 1=Player1, 2=Player2
+  const paint=(ATTACKS, colIndex)=>{
+    for(const atk of ATTACKS){
+      for(const start of atk.ticks){
+        for(let i=0;i<atk.dur;i++){
+          const t=start+i; if(t>=TOTAL) break;
+          const td=getCell(t,colIndex); if(!td) continue;
+          td.classList.add('pbox',atk.cls);
+          if(i===0){ td.classList.add('pbox-top'); td.textContent=atk.name; }
+          else { td.textContent=''; }
+          if(i===atk.dur-1) td.classList.add('pbox-bottom');
+        }
+      }
+    }
+  };
+  paint(PLAYER_ATTACKS_P1, 1);
+  paint(PLAYER_ATTACKS_P2, 2);
+}
+function fillScheduleMeta(){for(let t=0;t<TOTAL;t++){const row=document.getElementById('row-'+t);if(!row)continue;const ycell=row.querySelector('.ycell');const mcell=row.querySelector('.mcell'); if(isYamaAtk(t)) { if(ycell) ycell.innerHTML='<span class="atk-badge">Attack</span>'; } else { if(ycell) ycell.textContent=''; } const mLab=meteorLabel(t); if(mcell) mcell.textContent=mLab||''; } fillPlayerAttacks();}
+const METEOR_STARTS=[4,25,53,74,95,123,144];
+function meteorLabel(t){for(const s of METEOR_STARTS){if(t===s) return 'Fall 1'; if(t===s+3) return 'Fall 2'; if(t===s+6) return 'Fall 3'; if(t===s+4) return 'Hit 1'; if(t===s+7) return 'Hit 2'; if(t===s+10) return 'Hit 3';}return ''}
+// Next Move UIs
+function ensureGrid(gridEl, onClick){if(gridEl.childElementCount) return; for(let dy=2;dy>=-2;dy--){for(let dx=-2;dx<=2;dx++){const b=document.createElement('button');b.dataset.dx=dx; b.dataset.dy=dy; b.addEventListener('click',()=>onClick(dx,dy)); gridEl.appendChild(b)}}}
+function getPath(which){try{const el = which==='P1'?pathTA1:pathTA2; const a=JSON.parse(el.value.replace(/'/g,'"')); return Array.isArray(a)?a:[]}catch{return[]}}
+function lastMove(list){for(let i=list.length-1;i>=0;i--){const v=list[i];if(typeof v==='string'&&!v.toLowerCase().startsWith('tilemarkers:'))return v.trim().toUpperCase()}return null}
+function refTile(which){const a=getPath(which);const l=lastMove(a);return l||null}
+function relTile(base,dx,dy){const b=osrsNums(base);if(!b)return null;return numsToOsrs(b.c+dx,b.r+dy)}
+function updateNextLabels(which){const ref=refTile(which); const meta = which==='P1'?refMeta1:refMeta2; const gridEl = which==='P1'?nextGrid1:nextGrid2; ensureGrid(gridEl,(dx,dy)=>onClick(which,dx,dy)); meta.textContent='Reference: '+(ref||'—'); gridEl.querySelectorAll('button').forEach(b=>{const dx=+b.dataset.dx,dy=+b.dataset.dy;const t=ref?relTile(ref,dx,dy):null; b.textContent=t||'—'; b.disabled=!t})}
+function onClick(which,dx,dy){const el = which==='P1'?pathTA1:pathTA2; const arr=getPath(which); const base=refTile(which)|| (which==='P1'?'M8':'N8'); const t=relTile(base,dx,dy); if(!t)return; arr.push(t); el.value=JSON.stringify(arr,null,2); load(true)}
+backBtn1.addEventListener('click',()=>{const a=getPath('P1'); if(!a.length)return; for(let i=a.length-1;i>=0;i--){const v=a[i]; if(typeof v==='string'&&!v.toLowerCase().startsWith('tilemarkers:')){a.splice(i,1); break}} pathTA1.value=JSON.stringify(a,null,2); load(true)});
+backBtn2.addEventListener('click',()=>{const a=getPath('P2'); if(!a.length)return; for(let i=a.length-1;i>=0;i--){const v=a[i]; if(typeof v==='string'&&!v.toLowerCase().startsWith('tilemarkers:')){a.splice(i,1); break}} pathTA2.value=JSON.stringify(a,null,2); load(true)});
+pathTA1.addEventListener('input',()=>updateNextLabels('P1'));
+pathTA2.addEventListener('input',()=>updateNextLabels('P2'));
+// Events
+loadBtn.addEventListener('click',()=>load(false));
+walkBtn.addEventListener('click',()=>{if(walkId){clearTimeout(walkId);walkId=null;tickCt.textContent='Walk stopped.'}else walk()});
+prevT.addEventListener('click',stepPrev);nextT.addEventListener('click',stepNext);
+targetSel.addEventListener('change',()=>{computeYamaPath(); updateStep()});
+showP1Tiles.addEventListener('change', renderTiles);
+showP2Tiles.addEventListener('change', renderTiles);
+fbMode.addEventListener('change', ()=>{ fbFirstRandMap={}; computeFireEvents(); updateStep(); });
+speed.addEventListener('input', ()=>{ if(walkId){ clearTimeout(walkId); walkId=setTimeout(walk, 1000 / Math.max(1, Math.min(10, parseInt(speed?.value)||1))); }});
+// Init
+(function(){buildGrid();buildSchedule(); pathTA1.value='["tilemarkers: O3, Q7, Q10, R10, Q11, R12, S11, S12, O15, N12, M9, M8, L9, L7, K8, K7, H10, I13, L14","O3","O5","Q7","Q9","Q10","Q10","Q10","R10","R10","S11","S11","S11","S12","S12","S12","Q13","O15","O14","N12","N12","N12","N12","N10","M9","M9","M9","M9","M9","L9","L9","K8","K8","K8","K7","K7","K7","I9","H10","H10","H12","I13","I13","I13","K13","L14","L14","L14","L14","L14","L14","L14","L14","L14","L14","L14"]'; pathTA2.value='["tilemarkers: L3, K5, O5, N3, N4, M7, O6, R6, N13, M9, L9, J10, O11, M14, L13, K14","L3","L3","L3","L5","K5","M5","O5","O5","N3","N4","N6","N6","M7","M7","N7","P7","R6","R8","Q10","O12","N13","N13","N11","M9","M9","M9","M9","M9","L9","L9","J10","K10","K10","M10","O11","P11","N13","M14","M13","M13","L13","L13","L13","L13","K14","K14","K14","K14","K14","K14","K14","K14","K14","K14","K14"]'; tickCt.textContent='Moves: 0. No paths loaded.'; updateNextLabels('P1'); updateNextLabels('P2'); load()})();
+</script></body></html>
